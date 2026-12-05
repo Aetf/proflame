@@ -27,6 +27,12 @@ FRAME_BLOCKS = 7
 #: Silence between repeats of a frame, as measured from the remote.
 INTER_FRAME_GAP_US = 4150
 
+#: The longest space the line code puts inside a frame, in symbols: a 0 bit
+#: opens with a space, and the symbol before it — the second half of a 1 bit,
+#: or the space closing a sync — may be one too. A longer space cannot be part
+#: of a frame, so it is the gap between two.
+_MAX_FRAME_SPACE_SYMBOLS = 2
+
 #: Repetitions proven on air. The remote sends five per state change; the
 #: transmission that first ignited the fireplace sent ten.
 DEFAULT_REPEATS = 10
@@ -219,13 +225,43 @@ class DecodedFrame:
     state: State
 
 
+def _symbol_count(duration_us: int) -> int:
+    return max(1, round(abs(duration_us) / SYMBOL_US))
+
+
+def decode_burst(timings: list[int]) -> list[DecodedFrame]:
+    """Decode every clean frame in a received burst, in air order.
+
+    How many frames a burst holds is the receiver's doing, not the
+    protocol's: a receiver ends a burst after its own idle timeout, and one
+    that outlasts the inter-frame gap — ESPHome's remote_receiver defaults to
+    10 ms — hands over a whole transmission at once. The burst is cut at every
+    space longer than any a frame contains and each piece decoded on its own.
+    Such a space would make `decode_frame` reject the frame regardless, so
+    cutting there never loses a frame, and the rule needs no gap length: it
+    holds for any handset and any receiver timeout.
+
+    Repeats are reported as heard rather than merged; what to make of them is
+    the caller's business.
+    """
+    pieces: list[list[int]] = []
+    start = 0
+    for index, value in enumerate(timings):
+        if value < 0 and _symbol_count(value) > _MAX_FRAME_SPACE_SYMBOLS:
+            pieces.append(timings[start:index])
+            start = index + 1
+    pieces.append(timings[start:])
+    return [frame for frame in map(decode_frame, pieces) if frame is not None]
+
+
 def decode_frame(timings: list[int]) -> DecodedFrame | None:
-    """Decode a received burst, or None if it is not a clean frame.
+    """Decode one frame, or None if it is not a clean frame.
 
     Deliberately all-or-nothing: a consumer acting on a frame that failed
     parity would be worse than one ignoring it. Protocol analysis, which
     wants partial results and framing diagnostics, is a different job — see
-    `tools/decode_proflame.py`.
+    `tools/decode_proflame.py`. A receiver's burst may hold several frames;
+    `decode_burst` takes it apart.
 
     A frame's final space has no terminating edge on air, so what a receiver
     reports after the last mark is the inter-frame gap, not the frame: some
@@ -238,8 +274,7 @@ def decode_frame(timings: list[int]) -> DecodedFrame | None:
         end -= 1
     symbols: list[bool] = []
     for value in timings[:end]:
-        count = max(1, round(abs(value) / SYMBOL_US))
-        symbols += [value > 0] * count
+        symbols += [value > 0] * _symbol_count(value)
     while len(symbols) % BLOCK_SYMBOLS:
         symbols.append(False)
 

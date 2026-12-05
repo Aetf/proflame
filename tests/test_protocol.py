@@ -18,10 +18,12 @@ import pytest
 
 from proflame import (
     BLOCK_SYMBOLS,
+    INTER_FRAME_GAP_US,
     SYMBOL_US,
     Remote,
     State,
     checksum,
+    decode_burst,
     decode_frame,
     derive_key,
     encode_timings,
@@ -104,8 +106,7 @@ def test_bench_captures_decode_to_the_documented_fields(
     assert {d.remote for d in decoded} == {REMOTE}
 
 
-def test_every_captured_state_round_trips() -> None:
-    """Encode each state ever heard off the air; decoding returns it exactly."""
+def _captured_states() -> list[State]:
     states = {
         d.state
         for name in ("manual_sweeps", "smart_mode")
@@ -113,6 +114,12 @@ def test_every_captured_state_round_trips() -> None:
         if d is not None
     }
     assert len(states) == 31
+    return sorted(states, key=State.to_commands)
+
+
+def test_every_captured_state_round_trips() -> None:
+    """Encode each state ever heard off the air; decoding returns it exactly."""
+    states = _captured_states()
     for state in states:
         decoded = decode_frame(encode_timings(REMOTE, state))
         assert decoded is not None
@@ -198,6 +205,23 @@ def test_trailing_gap_is_not_part_of_the_frame(tail: list[int]) -> None:
     decoded = decode_frame(good + tail)
     assert decoded is not None
     assert decoded.state == state
+
+
+def test_a_burst_holding_many_frames_decodes_each() -> None:
+    """A receiver whose idle outlasts the gap hands over whole transmissions.
+
+    ESPHome's remote_receiver defaults to a 10 ms idle, so the gaps between
+    repeats arrive inside the burst and the idle as one space at its end.
+    Every captured state, back to back, so that each one's bit pattern has to
+    survive the cutting.
+    """
+    states = _captured_states()
+    burst: list[int] = []
+    for state in states:
+        burst += encode_timings(REMOTE, state) + [-INTER_FRAME_GAP_US]
+    burst[-1] = -10_000
+
+    assert [d.state for d in decode_burst(burst)] == states
 
 
 def test_frame_blocks_layout() -> None:

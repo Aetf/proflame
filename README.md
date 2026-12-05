@@ -16,11 +16,12 @@ Home Assistant integration and the
 nothing here depends on either.
 
 ```python
-from proflame import Remote, State, encode_timings, decode_frame
+from proflame import Remote, State, encode_timings, decode_burst
 
 # One captured frame is enough to learn a handset, checksum constants and all.
-heard = decode_frame(received_timings)
-remote = heard.remote
+# A burst may hold several repeats, however the receiver chose to cut it.
+heard = decode_burst(received_timings)
+remote = heard[0].remote
 
 # A frame always carries the complete appliance state, never a delta.
 timings = encode_timings(remote, State(power=True, flame=4, light=2))
