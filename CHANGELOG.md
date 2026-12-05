@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/Aetf/proflame/compare/v0.1.1...v0.2.0) (2026-12-05)
+
+
+### Features
+
+* decode every frame in a burst that holds several ([3690935](https://github.com/Aetf/proflame/commit/36909358def94126b99f6aa76f3fdda043d9f977))
+
 ## [0.1.1](https://github.com/Aetf/proflame/compare/v0.1.0...v0.1.1) (2026-09-12)
 
 
