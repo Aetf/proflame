@@ -3,9 +3,14 @@
 
 Consumes demodulated timings in any of the shapes the hackrf-proxy tools
 produce: `hrf serve --record` JSON Lines, a `demod --out-all` burst list, or a
-single `demod --out` Flipper-RAW burst. Signal processing stays in the daemon's
-tools; this is the protocol layer, kept as a standalone reference with
-framing diagnostics the library's all-or-nothing decoder deliberately omits.
+single `demod --out` Flipper-RAW burst. Anything else is read as text, and
+every list of integers in it is a burst, which covers a Home Assistant debug
+log from hass-proflame. Signal processing stays in the daemon's tools; this is
+the protocol layer, kept as a standalone reference with framing diagnostics
+the library's all-or-nothing decoder deliberately omits.
+
+A burst is whatever the receiver delivered in one go, and may hold several
+frames: it is cut at every space longer than a frame can contain.
 
 Frame format, derived from captures of remote 0086 on 2026-08-16 and detailed
 in docs/PROTOCOL.md:
@@ -24,6 +29,7 @@ Run: python3 tools/decode_proflame.py captures/flame_up.all.json
 from __future__ import annotations
 
 import json
+import re
 import sys
 from collections import Counter
 from typing import cast
@@ -34,6 +40,10 @@ SYMBOL_US = 450.0
 BLOCK_SYMBOLS = 26
 SYNC_SYMBOLS = 4
 FIELDS = ["serial1", "serial2", "version", "cmd1", "cmd2", "checksum1", "checksum2"]
+
+#: The longest space inside a frame, in symbols: a 0 bit opens with a space,
+#: and the symbol before it may be one too. Anything longer is a gap.
+MAX_FRAME_SPACE_SYMBOLS = 2
 
 
 def nibble_map(n: int) -> int:
@@ -54,8 +64,19 @@ def to_symbols(timings: list[int]) -> str:
     return "".join(out)
 
 
+def split_frames(timings: list[int]) -> list[list[int]]:
+    """Cut a burst into frames at every space too long to be inside one."""
+    frames: list[list[int]] = [[]]
+    for value in timings:
+        if value < 0 and round(-value / SYMBOL_US) > MAX_FRAME_SPACE_SYMBOLS:
+            frames.append([])
+        else:
+            frames[-1].append(value)
+    return [frame for frame in frames if frame]
+
+
 def decode_frame(timings: list[int]) -> tuple[list[int | None], list[str]]:
-    """Return (fields, problems) for one burst."""
+    """Return (fields, problems) for one frame."""
     symbols = to_symbols(timings)
     # A frame's final space has no falling edge to end it, so the last block
     # comes back short; restore it from the known block length.
@@ -96,18 +117,20 @@ def decode_frame(timings: list[int]) -> tuple[list[int | None], list[str]]:
 
 
 def report(bursts: list[list[int]]) -> int:
-    decoded: list[tuple[int, list[int | None], list[str]]] = []
-    for number, timings in enumerate(bursts, start=1):
-        values, problems = decode_frame(timings)
-        decoded.append((number, values, problems))
+    # Frames are numbered burst.frame, so each can be traced to its burst.
+    decoded: list[tuple[str, list[int | None], list[str]]] = []
+    for burst_number, burst in enumerate(bursts, start=1):
+        for frame_number, timings in enumerate(split_frames(burst), start=1):
+            values, problems = decode_frame(timings)
+            decoded.append((f"{burst_number}.{frame_number}", values, problems))
 
-    print(f"{len(bursts)} frame(s)\n")
-    header = "  frame  " + "".join(f"{name:>11}" for name in FIELDS)
+    print(f"{len(bursts)} burst(s), {len(decoded)} frame(s)\n")
+    header = "    frame  " + "".join(f"{name:>11}" for name in FIELDS)
     print(header)
-    for number, values, problems in decoded:
+    for label, values, problems in decoded:
         cells = "".join(f"{('0x%02x' % v) if v is not None else '--':>11}" for v in values)
         flag = "" if not problems else "   <- " + "; ".join(problems)
-        print(f"  {number:>5}  {cells}{flag}")
+        print(f"  {label:>7}  {cells}{flag}")
 
     clean = [
         cast("list[int]", v)
@@ -118,7 +141,7 @@ def report(bursts: list[list[int]]) -> int:
         print("\nno cleanly decoded frames")
         return 1
 
-    print(f"\n{len(clean)}/{len(bursts)} frames decoded with parity, stop and framing intact")
+    print(f"\n{len(clean)}/{len(decoded)} frames decoded with parity, stop and framing intact")
 
     distinct = Counter(tuple(v) for v in clean)
     print(f"{len(distinct)} distinct frame value(s):")
@@ -181,13 +204,17 @@ def read_bursts(path: str) -> list[list[int]]:
     """Read a file of bursts, whichever shape it is in.
 
     Accepts the daemon's `serve --record` JSON Lines (one `{"timings": [...]}`
-    object per line), a `demod --out-all` list of bursts, or a single
-    `demod --out` burst.
+    object per line), a `demod --out-all` list of bursts, a single
+    `demod --out` burst, or any text with bursts written into it as lists of
+    integers, such as a log.
     """
     with open(path) as handle:
         text = handle.read()
-    if text.lstrip().startswith("{"):
+    start = text.lstrip()[:1]
+    if start == "{":
         return [json.loads(line)["timings"] for line in text.splitlines() if line.strip()]
+    if start != "[":
+        return [json.loads(found) for found in re.findall(r"\[-?\d+(?:,\s*-?\d+)*\]", text)]
     data = json.loads(text)
     if data and isinstance(data[0], list):
         return cast("list[list[int]]", data)
