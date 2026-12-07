@@ -15,8 +15,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-#: Manchester half-bit. The whole frame is a multiple of this.
+#: Nominal Manchester half-bit used to quantize received timings.
 SYMBOL_US = 450
+
+#: Transmit timing fitted to remote RF-envelope measurements at 50% amplitude.
+TX_SYMBOL_US = 448
+TX_EDGE_BIAS_US = 27
 
 #: Sync, then 11 Manchester bits: 8 data, a start-of-frame flag, parity, stop.
 BLOCK_SYMBOLS = 26
@@ -186,6 +190,9 @@ def frame_blocks(remote: Remote, state: State) -> list[int]:
 def encode_timings(remote: Remote, state: State) -> list[int]:
     """Encode one frame as signed microseconds, positive for carrier on.
 
+    Each merged run lasts n * TX_SYMBOL_US, shortened by TX_EDGE_BIAS_US
+    for marks or lengthened by it for spaces.
+
     The result ends on a mark. A frame's true final space cannot be
     distinguished on air from the silence that follows it, so it belongs to
     the inter-frame gap rather than to the frame — which also makes this
@@ -207,14 +214,15 @@ def encode_timings(remote: Remote, state: State) -> list[int]:
 
     timings: list[int] = []
     for symbol in symbols:
-        signed = SYMBOL_US if symbol else -SYMBOL_US
+        signed = TX_SYMBOL_US if symbol else -TX_SYMBOL_US
         if timings and (timings[-1] > 0) == symbol:
             timings[-1] += signed
         else:
             timings.append(signed)
     while timings and timings[-1] < 0:
         timings.pop()
-    return timings
+    # Apply the edge bias once per merged run, not once per symbol.
+    return [timing - TX_EDGE_BIAS_US for timing in timings]
 
 
 @dataclass(frozen=True, slots=True)

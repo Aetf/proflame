@@ -14,7 +14,7 @@ community packet table from [rtl_433#1905][rtl-433-1905]. Test data lives in `te
 | property | value |
 |----------|-------|
 | carrier | `315.000 MHz`, OOK |
-| symbol | 450 µs |
+| nominal receive symbol | 450 µs |
 | coding | Manchester, `10` = 1, `01` = 0 |
 | frame | 7 blocks × 26 symbols = 81.1 ms |
 | repeats | frame repeated while the button is held, ~4.15 ms between frames |
@@ -22,10 +22,12 @@ community packet table from [rtl_433#1905][rtl-433-1905]. Test data lives in `te
 315 MHz is the FCC variant; SIT also ships a 433.92 MHz CE variant, so the band
 is regional rather than fixed.
 
-Measured pulse widths cluster at 400/850/1300 µs for marks and 500/950 µs for
-spaces. Marks read consistently ~100 µs shorter than spaces because the slicing
-threshold sits above the envelope's midpoint; the underlying symbol is 450 µs
-either way, which is why quantizing to 450 µs recovers the structure exactly.
+Earlier demodulated captures cluster at 400/850/1300 µs for marks and
+500/950 µs for spaces; slicing threshold affects these widths. The decoder
+retains a nominal 450 µs symbol. Transmission instead uses a 448 µs half-bit
+and a 27 µs edge bias, fitted to remote RF-envelope measurements at 50% amplitude:
+`mark(n) = n*448 - 27` and `space(n) = n*448 + 27` µs. The bias applies once
+per merged run; framing and payload encoding are unchanged.
 
 ## Block format
 
