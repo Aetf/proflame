@@ -17,7 +17,7 @@ community packet table from [rtl_433#1905][rtl-433-1905]. Test data lives in `te
 | nominal receive symbol | 450 µs |
 | coding | Manchester, `10` = 1, `01` = 0 |
 | frame | 7 blocks × 26 symbols, ~81.3 ms with inter-byte spacing |
-| repeats | frame repeated while the button is held, ~4.15 ms between frames |
+| repeats | frame repeated while the button is held, ~4.10 ms between frames |
 
 315 MHz is the FCC variant; SIT also ships a 433.92 MHz CE variant, so the band
 is regional rather than fixed.
@@ -285,7 +285,7 @@ diagnostics the library's all-or-nothing decoder deliberately omits. Both
 were validated frame for frame against the original Rust implementation
 before it was retired.
 
-`--gap-us 3000` matters: the default 10 ms is longer than the 4.15 ms
+`--gap-us 3000` matters: the default 10 ms is longer than the 4.10 ms
 inter-frame gap, so frames get merged into one 429 ms blob and the histogram
 smears. `tests/frames/*.timings.json` are the demodulated captures, kept as
 regression data since the raw IQ is 20 MB per capture.

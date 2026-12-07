@@ -32,7 +32,7 @@ BLOCK_SYMBOLS = 26
 FRAME_BLOCKS = 7
 
 #: Silence between repeats of a frame, as measured from the remote.
-INTER_FRAME_GAP_US = 4150
+INTER_FRAME_GAP_US = 4100
 
 #: The longest space the line code puts inside a frame, in symbols: a 0 bit
 #: opens with a space, and the symbol before it — the second half of a 1 bit,
