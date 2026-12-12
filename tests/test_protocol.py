@@ -145,7 +145,7 @@ def test_levels_out_of_range_are_rejected() -> None:
 def _to_symbols(timings: list[int]) -> list[bool]:
     symbols: list[bool] = []
     for value in timings:
-        symbols += [value > 0] * (abs(value) // SYMBOL_US)
+        symbols += [value > 0] * round(abs(value) / SYMBOL_US)
     return symbols
 
 
@@ -190,7 +190,9 @@ def test_rejects_frames_broken_in_exactly_one_way(
 ) -> None:
     good = encode_timings(REMOTE, State(power=True, flame=4, light=2))
     assert decode_frame(good) is not None
-    assert decode_frame(corrupt(_to_symbols(good))) is None
+    symbols = _to_symbols(good)
+    assert decode_frame(_to_timings(symbols)) == decode_frame(good)
+    assert decode_frame(corrupt(symbols)) is None
 
 
 @pytest.mark.parametrize("tail", [[-4150], [-3000], [-100000], [-450, -3000]])

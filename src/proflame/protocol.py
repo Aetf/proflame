@@ -15,8 +15,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-#: Manchester half-bit. The whole frame is a multiple of this.
+#: Nominal Manchester half-bit used to quantize received timings.
 SYMBOL_US = 450
+
+#: Transmit timing fitted to remote RF-envelope measurements at 50% amplitude.
+TX_SYMBOL_US = 448
+TX_EDGE_BIAS_US = 27
+
+#: Extra RF-off time at each byte boundary, based on remote measurements.
+TX_INTER_BYTE_EXTRA_US = 40
 
 #: Sync, then 11 Manchester bits: 8 data, a start-of-frame flag, parity, stop.
 BLOCK_SYMBOLS = 26
@@ -25,7 +32,7 @@ BLOCK_SYMBOLS = 26
 FRAME_BLOCKS = 7
 
 #: Silence between repeats of a frame, as measured from the remote.
-INTER_FRAME_GAP_US = 4150
+INTER_FRAME_GAP_US = 4100
 
 #: The longest space the line code puts inside a frame, in symbols: a 0 bit
 #: opens with a space, and the symbol before it — the second half of a 1 bit,
@@ -186,17 +193,21 @@ def frame_blocks(remote: Remote, state: State) -> list[int]:
 def encode_timings(remote: Remote, state: State) -> list[int]:
     """Encode one frame as signed microseconds, positive for carrier on.
 
+    Each merged run lasts n * TX_SYMBOL_US, shortened by TX_EDGE_BIAS_US
+    for marks or lengthened by it for spaces. Each byte except the last
+    extends its trailing space by TX_INTER_BYTE_EXTRA_US.
+
     The result ends on a mark. A frame's true final space cannot be
     distinguished on air from the silence that follows it, so it belongs to
     the inter-frame gap rather than to the frame — which also makes this
     directly comparable with anything demodulated off the air.
     """
-    symbols: list[bool] = []
+    timings: list[int] = []
     for index, value in enumerate(frame_blocks(remote, state)):
         # Sync: three marks and a space. Three equal symbols in a row
         # cannot occur in Manchester data, so this is a deliberate code
         # violation that cannot be mistaken for payload.
-        symbols += [True, True, True, False]
+        symbols = [True, True, True, False]
 
         bits = [bool(value & (0x80 >> bit)) for bit in range(8)]
         bits.append(index == 0)  # start-of-frame flag, first block only
@@ -205,16 +216,20 @@ def encode_timings(remote: Remote, state: State) -> list[int]:
         for bit in bits:
             symbols += [True, False] if bit else [False, True]
 
-    timings: list[int] = []
-    for symbol in symbols:
-        signed = SYMBOL_US if symbol else -SYMBOL_US
-        if timings and (timings[-1] > 0) == symbol:
-            timings[-1] += signed
-        else:
-            timings.append(signed)
+        for symbol in symbols:
+            signed = TX_SYMBOL_US if symbol else -TX_SYMBOL_US
+            if timings and (timings[-1] > 0) == symbol:
+                timings[-1] += signed
+            else:
+                timings.append(signed)
+        if index < FRAME_BLOCKS - 1:
+            # The stop bit ends in a space; the next byte starts with a mark.
+            timings[-1] -= TX_INTER_BYTE_EXTRA_US
+
     while timings and timings[-1] < 0:
         timings.pop()
-    return timings
+    # Apply the edge bias once per merged run, not once per symbol.
+    return [timing - TX_EDGE_BIAS_US for timing in timings]
 
 
 @dataclass(frozen=True, slots=True)
