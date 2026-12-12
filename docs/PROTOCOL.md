@@ -20,7 +20,8 @@ community packet table from [rtl_433#1905][rtl-433-1905]. Test data lives in `te
 | repeats | frame repeated while the button is held, ~4.10 ms between frames |
 
 315 MHz is the FCC variant; SIT also ships a 433.92 MHz CE variant, so the band
-is regional rather than fixed.
+is regional rather than fixed. Handsets drift within ordinary oscillator
+tolerance: the two recorded on the B200 (below) sit about 20 kHz low.
 
 Earlier demodulated captures cluster at 400/850/1300 µs for marks and
 500/950 µs for spaces; slicing threshold affects these widths. The decoder
@@ -32,6 +33,28 @@ per merged run; framing and payload encoding are unchanged.
 Each byte except the last extends its trailing space by 40 µs, approximating
 the original remote's inter-byte pauses. These six spaces become 515 µs,
 adding 240 µs per frame without changing the inter-frame gap.
+
+These constants are fitted to recordings of two other handsets made with a
+USRP B200 at 500 kS/s and shared in [proflame#19][oem-recordings]
+(`proflame-oem.zip`, SHA-256
+`a3ba97f737d2bea4f5698dfc353add90620e2729cf9271143b1b256477bd08b8`).
+`tests/frames/oem_b200.timings.json` holds four of those presses, power on
+then off on each handset, as runs between 50% envelope crossings interpolated
+between samples. Across their 20 frames, in µs:
+
+| run | measured |
+|-----|----------|
+| 1-symbol mark | 411–426 |
+| 2-symbol mark | 861–873 |
+| 3-symbol mark (sync) | 1306–1314 |
+| 1-symbol space | 469–486 |
+| 2-symbol space | 919–935 |
+| byte-boundary space | 496–568 |
+| inter-frame gap | 4030–4122 |
+
+The ranges describe two handsets on one day, not a tolerance the receiver
+enforces; with the constants above the sync mark comes out a few µs longer
+than any recorded one. Every press is five frames.
 
 ## Block format
 
@@ -288,7 +311,8 @@ before it was retired.
 `--gap-us 3000` matters: the default 10 ms is longer than the 4.10 ms
 inter-frame gap, so frames get merged into one 429 ms blob and the histogram
 smears. `tests/frames/*.timings.json` are the demodulated captures, kept as
-regression data since the raw IQ is 20 MB per capture.
+regression data since the raw IQ is 20 MB per capture; `oem_b200` was
+demodulated separately, as described under the physical layer.
 
 ## Transmission is accepted (2026-08-16)
 
@@ -413,3 +437,4 @@ what our captures show.
 [smartfire#1]: https://github.com/johnellinwood/smartfire/issues/1
 [rtl-433-commit]: https://github.com/merbanan/rtl_433/commit/21d7fadef51bed39e9734b2c02b8d828bbe77453
 [rtl-433-1905]: https://github.com/merbanan/rtl_433/issues/1905
+[oem-recordings]: https://github.com/Aetf/proflame/pull/19#issuecomment-7466271146

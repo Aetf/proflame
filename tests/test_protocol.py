@@ -1,7 +1,8 @@
 """Golden tests against real captures, plus single-fault rejection.
 
-The fixtures are recordings of a real handset (and, for cmd.csv, a
-community table of five others). The counts asserted here are the ones the
+The fixtures are recordings of a real handset (plus, in oem_b200, two
+other handsets recorded on a lab SDR, and in cmd.csv a community table of
+five more). The counts asserted here are the ones the
 original Rust reference implementation produced on the same data; the Python
 implementation was validated against it frame-for-frame before that
 implementation was retired, and these tests pin that agreement.
@@ -105,6 +106,23 @@ def test_bench_captures_decode_to_the_documented_fields(
     assert {d.state.to_commands() for d in decoded} == expected_pairs
     assert {d.remote for d in decoded} == {REMOTE}
 
+
+def test_presses_from_other_handsets_decode_frame_by_frame() -> None:
+    """Whole presses from two other handsets, recorded on a USRP B200.
+
+    Each burst is one press: the handset's frames with its own inter-frame
+    gaps, as a receiver whose idle outlasts the gap delivers it. The presses
+    are power on, then off, on each handset in turn.
+    """
+    presses = [decode_burst(burst) for burst in _timing_bursts("oem_b200")]
+
+    assert [len(frames) for frames in presses] == [5, 5, 5, 5]
+    assert all(len(set(frames)) == 1 for frames in presses)
+    first = [frames[0] for frames in presses]
+    assert [d.state.power for d in first] == [True, False, True, False]
+    remotes = [d.remote for d in first]
+    assert remotes[0] == remotes[1] != remotes[2] == remotes[3]
+    assert REMOTE not in remotes
 
 def _captured_states() -> list[State]:
     states = {
