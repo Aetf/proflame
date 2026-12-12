@@ -40,9 +40,8 @@ INTER_FRAME_GAP_US = 4100
 #: of a frame, so it is the gap between two.
 _MAX_FRAME_SPACE_SYMBOLS = 2
 
-#: Repetitions proven on air. The remote sends five per state change; the
-#: transmission that first ignited the fireplace sent ten.
-DEFAULT_REPEATS = 10
+#: Repetitions after the first frame. The remote sends five frames per press.
+DEFAULT_REPEATS = 4
 
 #: 315 MHz is the FCC variant. SIT also ships a 433.92 MHz CE variant, so this
 #: is regional rather than fixed.
