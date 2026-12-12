@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/Aetf/proflame/compare/v0.2.0...v0.2.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* match transmit timing to the original remotes ([#20](https://github.com/Aetf/proflame/issues/20)) ([efef3de](https://github.com/Aetf/proflame/commit/efef3dec2b1266b2d7da80632b5186ee4c4fe6a7))
+* send five frames per command, as the remote does ([efef3de](https://github.com/Aetf/proflame/commit/efef3dec2b1266b2d7da80632b5186ee4c4fe6a7))
+
 ## [0.2.0](https://github.com/Aetf/proflame/compare/v0.1.1...v0.2.0) (2026-12-05)
 
 
