@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/Aetf/proflame/compare/v0.2.1...v0.3.0) (2026-12-25)
+
+
+### Features
+
+* tell the handset's modes apart, and whether the fire is lit ([#23](https://github.com/Aetf/proflame/issues/23)) ([7fde8a5](https://github.com/Aetf/proflame/commit/7fde8a5cee4b5b129c951496bdeffdf4ae4f5312))
+
 ## [0.2.1](https://github.com/Aetf/proflame/compare/v0.2.0...v0.2.1) (2026-12-12)
 
 
