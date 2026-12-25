@@ -113,8 +113,8 @@ capture we have:
 
 | field | meaning | confidence |
 |-------|---------|------------|
-| `cmd1` bit 0 | **Power.** `1` is on, `0` is off. | Confirmed by a controlled capture |
-| `cmd1` bit 1 | **Thermostat ("smart") mode.** `1` is smart, `0` is manual. | Confirmed by a controlled capture |
+| `cmd1` bit 0 | **Power**, while bit 1 is clear: `1` is on, `0` is off. While bit 1 is set it picks the thermostat instead: `1` is SMART, `0` is ON. See [Modes](#modes). | Confirmed by controlled captures |
+| `cmd1` bit 1 | **Thermostat.** `1` while either of the handset's thermostats is running, `0` in manual mode and when off. | Confirmed by controlled captures |
 | `cmd1` bits 3–2 | Reserved; zero in every frame seen. | — |
 | `cmd1` bits 6–4 | **Accent light, 0–6.** | Confirmed by a controlled sweep |
 | `cmd1` bit 7 | **Continuous pilot.** `1` is CPI, `0` is IPI. | Confirmed by a controlled toggle |
@@ -229,18 +229,52 @@ The reading that fits all of it: **the appliance simply obeys the last complete
 state it was told, and the handset is the thing that remembers.** The levels
 that "survive" a power cycle survive in the handset, not in the fireplace.
 
-The handset's own label supports this from the other side. It offers three
-thermostat choices — SMART ("fire modulates up/down and on/off"), ON ("standard
-thermostat — fire will turn on/off") and OFF ("thermostat is off — manual
-operation") — but the protocol has only **one** thermostat bit, and across 314
-frames covering all of this the two spare bits of `cmd1` were never once set.
-So the difference between "modulates the flame" and "only switches on and off"
-is not transmitted at all. It is behavior inside the handset, which decides
-what complete state to send and when.
+The handset's own label names the choices it offers: a thermostat that is
+SMART ("fire modulates up/down and on/off"), ON ("standard thermostat — fire
+will turn on/off") or OFF ("thermostat is off — manual operation"). Both
+thermostats run inside the handset, on its own temperature sensor. What reaches
+the air is which one is running and the flame it has decided on.
 
-We watched it do exactly that: in smart mode the handset drives `power` as well
-as `flame`, unprompted, and `cmd1 = 0x02` — thermostat set, power clear — is the
-state where it had decided the room was warm enough.
+#### Modes
+
+The thermostat and power bits together say which mode the handset is in:
+
+| thermostat | power | mode | the fire is lit |
+|------------|-------|------|-----------------|
+| 0 | 0 | off | no |
+| 0 | 1 | manual | yes |
+| 1 | 0 | thermostat ON | when `flame` > 0 |
+| 1 | 1 | thermostat SMART | when `flame` > 0 |
+
+**Under a thermostat the power bit does not say whether the fire is lit.** ON
+burns with it clear and SMART idles with it set. Only the flame level tells:
+ON sends 6 or 0, SMART sends whatever level it is modulating to, and 0 is out.
+
+`tests/frames/handset_modes.frames.jsonl` is one handset walked through every
+mode on 2026-12-24 with somebody watching the burner. Each change of mode or
+setpoint moved the bits as above, and the fire matched this table whenever it
+was noted: ON and SMART each seen both lit and out, and the fire staying lit
+without a break from SMART through manual to ON.
+
+Switching the handset off sends thermostat and power both clear, with `flame`
+back at the level manual mode remembers, whichever mode it was in. Switching it
+back on resumes that mode. In one case out of five, switching off from ON with
+the fire already out repeated the idle frame and sent the off frame only in the
+delayed repeat described below; no frame in between asked for a fire.
+
+#### When the handset transmits
+
+- **On every change**, by a person or by one of its thermostats: five identical
+  frames.
+- **About 126 seconds after a person last used it**, once: the state it then
+  holds.
+- **About every 639 seconds while a thermostat is running**, counted from its
+  last transmission. Switched off, it stays silent. Whether it repeats itself
+  in manual mode has not been observed for long enough to say.
+
+The appliance obeys the repeats as it does everything else. So while a handset
+thermostat is running, anything another transmitter tells the appliance lasts
+until the next repeat, under eleven minutes at most.
 
 #### What this costs the integration
 
@@ -252,6 +286,9 @@ press on it will transmit that stale state and silently undo the change.
 Listening (M5) fixes one direction only. Home Assistant can track every frame it
 hears, including the handset's, so its model stays right. The handset has no
 such option — it is a transmitter.
+
+While one of its thermostats is running the handset does not even wait for a
+press: the periodic repeat undoes the change by itself.
 
 There is no protocol-level fix for this; it is a property of the appliance. What
 an integration can do is make the failure legible rather than surprising: treat
@@ -265,14 +302,10 @@ Home Assistant command to revert things.
 containing `cmd1 = 0x03`. Bit 0 is set (on, which matches), and bit 1 is set,
 which no earlier capture ever showed.
 
-On its own that was suggestive rather than proof: several things changed
-between the last known state and this capture — the appliance was turned on,
-the flame adjusted, and the mode changed — so bit 1 was only *correlated* with
-thermostat mode. The independent layout naming that same bit `thermostat` is
-what settles it. A capture toggling only the mode would still be worth having,
-and is step 2 of `docs/MAPPING.md`.
+The recording is of SMART. What the two bits mean together was settled by the
+later capture described under [Modes](#modes).
 
-Worth having anyway: the checksum model predicted `cmd1 = 0x03`'s checksum
+The checksum model predicted `cmd1 = 0x03`'s checksum
 correctly, a command byte that appears in no earlier capture and in no row of
 `cmd.csv` for this remote. That is independent evidence the model generalizes
 rather than merely fitting the data it came from.
@@ -287,11 +320,7 @@ would treat the thermostat's own regulation as a command and fight it.
 Each level was transmitted as five identical frames before the next step, so
 the remote emits the whole state repeatedly rather than sending an increment.
 
-Mapping the rest needs controlled captures: press one button, note what
-changed. Fan, accent light and aux are unmapped, and thermostat mode has only
-the correlation above.
-
-The daemon makes that easier than the bench tools did — `hrf serve --record
+For further captures, `hrf serve --record
 frames.jsonl` keeps every frame it hears, across restarts and disconnects, and
 `tools/decode_proflame.py` reads the file directly.
 

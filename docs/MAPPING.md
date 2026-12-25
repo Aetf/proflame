@@ -53,7 +53,7 @@ field is really the blower. That is what the procedure below is for.
 
 | field | status |
 |-------|--------|
-| `power` | **Confirmed.** Controlled capture, on/off/on/off, nothing else touched. |
+| `power` | **Confirmed.** Controlled capture, on/off/on/off, nothing else touched. In manual mode only: with `thermostat` set it tells SMART from ON. |
 | `flame` | **Confirmed.** Watched step 2→3→4 and 5→4→3, and seen at 0, 1 and 6. |
 | `thermostat` | **Confirmed.** Smart→manual moved it and the flame stopped drifting. |
 | `fan` | **Confirmed.** Swept off→high→off; `fan` and nothing else each time. |
@@ -103,7 +103,7 @@ information too.
 | # | do this | expect to move |
 |---|---------|----------------|
 | 1 | Baseline: touch nothing for two minutes | nothing (see "echo" below) |
-| 2 | Mode: smart ↔ manual | `thermostat` only |
+| 2 | Mode: smart ↔ manual | `thermostat` only (ON ↔ manual moves `power` as well) |
 | 3 | Flame: sweep 0…6 and back | `flame` |
 | 4 | Fan: sweep, including off | `fan` |
 | 5 | Light: sweep, including off | `light` |

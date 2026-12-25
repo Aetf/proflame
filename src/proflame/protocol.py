@@ -14,6 +14,7 @@ radio — a transceiver is whatever turns timings into RF and back.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from enum import StrEnum
 
 #: Nominal Manchester half-bit used to quantize received timings.
 SYMBOL_US = 450
@@ -113,6 +114,24 @@ class Remote:
         )
 
 
+class Mode(StrEnum):
+    """How the fire is being controlled, as the handset's own label names it.
+
+    Told apart by the thermostat and power bits together. The power bit means
+    "lit" only while the thermostat bit is clear; with it set, it says which of
+    the handset's two thermostats is running.
+    """
+
+    #: Switched off. The flame level is the one manual mode will resume at.
+    OFF = "off"
+    #: Lit, at a level somebody chose.
+    MANUAL = "manual"
+    #: The handset's plain thermostat, "ON" on its label: full flame or none.
+    THERMOSTAT = "thermostat"
+    #: The handset's modulating thermostat, "SMART" on its label.
+    SMART = "smart"
+
+
 @dataclass(frozen=True, slots=True)
 class State:
     """Everything one frame says about the appliance.
@@ -136,6 +155,22 @@ class State:
             level = getattr(self, name)
             if not 0 <= level <= MAX_LEVEL:
                 raise ValueError(f"{name} must be 0..{MAX_LEVEL}, got {level}")
+
+    @property
+    def mode(self) -> Mode:
+        """Which mode the thermostat and power bits spell out."""
+        if self.thermostat:
+            return Mode.SMART if self.power else Mode.THERMOSTAT
+        return Mode.MANUAL if self.power else Mode.OFF
+
+    @property
+    def lit(self) -> bool:
+        """Whether this state asks for a fire.
+
+        Not the same as `power`: under either handset thermostat the flame
+        level alone lights the fire and puts it out.
+        """
+        return self.flame > 0 if self.thermostat else self.power
 
     @classmethod
     def from_commands(cls, cmd1: int, cmd2: int) -> State:
