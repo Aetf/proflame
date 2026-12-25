@@ -21,6 +21,7 @@ from proflame import (
     BLOCK_SYMBOLS,
     INTER_FRAME_GAP_US,
     SYMBOL_US,
+    Mode,
     Remote,
     State,
     checksum,
@@ -105,6 +106,27 @@ def test_bench_captures_decode_to_the_documented_fields(
     assert decoded, capture
     assert {d.state.to_commands() for d in decoded} == expected_pairs
     assert {d.remote for d in decoded} == {REMOTE}
+
+
+def test_modes_and_fire_match_what_was_seen_at_the_fireplace() -> None:
+    """A handset walked through its modes, with somebody watching the burner.
+
+    The mode is the one its display showed and the fire is what was burning, as
+    noted by the person holding it rather than worked out from the frames. The
+    one exception is the last step, where only the button press was noted.
+    """
+    heard = [d.state for f in _jsonl_frames("handset_modes") for d in decode_burst(f)]
+    steps = [s for i, s in enumerate(heard) if i == 0 or s != heard[i - 1]]
+
+    assert [(s.mode, s.lit) for s in steps] == [
+        (Mode.SMART, True),  # setpoint raised above the room
+        (Mode.SMART, True),  # and modulated up
+        (Mode.MANUAL, True),  # mode button: thermostat off
+        (Mode.THERMOSTAT, True),  # mode button: thermostat on
+        (Mode.THERMOSTAT, False),  # setpoint lowered below the room
+        (Mode.SMART, False),  # SMART again, room still warm enough
+        (Mode.OFF, False),  # switched off
+    ]
 
 
 def test_presses_from_other_handsets_decode_frame_by_frame() -> None:
